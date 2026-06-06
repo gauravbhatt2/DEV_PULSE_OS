@@ -7,7 +7,7 @@ Merges:
 
 Routes registered:
   /health, /events, /linked-activity, /api/correlate
-  /api/v1/dashboard/*, /api/v1/analytics/*, /api/v1/agents/*
+  /api/v1/dashboard/*, /api/v1/dashboard/timeline, /api/v1/analytics/*, /api/v1/agents/*
   /api/github/status
   /webhooks/github, /webhooks/jira, /webhooks/slack, /webhooks/cicd
   /api/battle-plan
@@ -27,6 +27,7 @@ from app.config.settings import settings
 
 # Register all models before create_all
 import app.models.events  # noqa: F401
+import app.models.user    # noqa: F401
 
 from app.routes.core import router as core_router
 from app.routes.webhooks import router as webhooks_router
@@ -36,6 +37,8 @@ from app.routes.jira import router as jira_router
 from app.routes.github_intel import router as github_intel_router
 from app.routes.context import router as context_router
 from app.routes.slack_intel import router as slack_intel_router
+from app.routes.dashboard import router as dashboard_timeline_router
+from app.routes.auth import router as auth_router
 
 logging.basicConfig(
     level=logging.DEBUG if settings.debug else logging.INFO,
@@ -84,6 +87,7 @@ app.add_middleware(
 
 # Core: health, events, linked-activity, dashboard, analytics, agents
 app.include_router(core_router)
+app.include_router(auth_router)
 
 # Webhooks: GitHub, Jira, Slack, CI/CD ingestion
 app.include_router(webhooks_router)
@@ -101,6 +105,9 @@ app.include_router(context_router)
 
 # Slack Intelligence — channel sync & correlation feed
 app.include_router(slack_intel_router)
+
+# Unified Dashboard Timeline — GitHub + Jira + Slack chronological feed
+app.include_router(dashboard_timeline_router)
 
 
 @app.get("/", tags=["Root"], include_in_schema=False)

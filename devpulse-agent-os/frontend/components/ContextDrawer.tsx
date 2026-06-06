@@ -2,6 +2,7 @@
 
 import React, { useEffect } from 'react';
 import { TicketContext, GitHubContextEvent } from '../types';
+import { UnifiedTimeline } from './UnifiedTimeline';
 
 interface ContextDrawerProps {
   context: TicketContext | null;
@@ -237,6 +238,22 @@ export function ContextDrawer({ context, loading, onClose }: ContextDrawerProps)
                     ))}
                   </div>
                 )}
+              </div>
+
+              {/* Unified Timeline Feed */}
+              <div className="flex flex-col gap-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-4 h-4 rounded bg-indigo-600 flex items-center justify-center shrink-0">
+                    <svg className="w-2.5 h-2.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+                    </svg>
+                  </div>
+                  <span className="text-xs font-bold text-gray-600 uppercase tracking-wide">Event Pipeline</span>
+                  <span className="ml-auto text-[10px] text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full font-medium">
+                    live feed
+                  </span>
+                </div>
+                <UnifiedTimeline ticketId={context.issue_key} compact />
               </div>
 
               {/* Footer timestamp */}

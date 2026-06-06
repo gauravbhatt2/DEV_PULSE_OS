@@ -24,3 +24,11 @@ python-dotenv==1.0.1
 
 # Slack integration — channel message sync & SLM context enrichment
 slack_sdk==3.27.1
+
+# Authentication
+passlib[bcrypt]
+python-jose[cryptography]
+python-multipart
+
+# Database Migrations
+alembic

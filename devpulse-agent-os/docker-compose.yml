@@ -45,6 +45,14 @@ services:
       NEXT_PUBLIC_API_URL: http://localhost:8000
     depends_on:
       - backend
+    volumes:
+      - ./frontend/app:/app/app
+      - ./frontend/components:/app/components
+      - ./frontend/context:/app/context
+      - ./frontend/services:/app/services
+      - ./frontend/types:/app/types
+      - ./frontend/public:/app/public
+      - /app/app/.next
     networks:
       - devpulse_net
 

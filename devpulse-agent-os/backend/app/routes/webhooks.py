@@ -27,34 +27,70 @@ _JIRA_KEY_RE = re.compile(r"\b([A-Z][A-Z0-9_]+-\d+)\b")
 
 async def _run_ai_match_for_event(event_id: int):
     """
-    Background task: run Groq AI matching for a single GitHub event
+    Background task: run AI_SEMANTIC matching for a single GitHub event
     that had no ticket key in its commit message.
+    Delegates to the dedicated ai_matcher service.
+    """
+    from app.services.ai_matcher import run_ai_match_for_github_event
+    await run_ai_match_for_github_event(event_id)
+
+
+async def _run_code_risk_analysis(event_id: int, event_type: str, payload: dict):
+    """
+    Background task: parse the raw webhook payload to extract diff text,
+    then call ai_analysis to generate a structured risk assessment and
+    store it in github_events.payload['ai_risk_analysis'].
     """
     from app.config.database import SessionLocal
-    from app.services import jira_service
-    from app.services.smart_correlation_service import ai_correlate_single_event
+    from app.services.ai_analysis import analyze_and_store_patch
 
     db = SessionLocal()
     try:
-        event = db.get(GitHubEvent, event_id)
-        if not event:
-            return
-        # Skip if already linked
-        existing = db.query(LinkedActivity).filter(
-            LinkedActivity.github_event_id == event_id
-        ).first()
-        if existing:
-            return
-        if not jira_service.is_jira_configured():
-            return
-        try:
-            tickets = await jira_service.get_issues()
-        except Exception as exc:
-            logger.warning("AI matching: could not fetch Jira tickets: %s", exc)
-            return
-        await ai_correlate_single_event(event, tickets, db)
+        diff_parts = []
+        commit_message = ""
+        changed_files = []
+        repo_name = payload.get("repository", {}).get("full_name", "unknown/repo")
+
+        if event_type == "push":
+            commits = payload.get("commits", [])
+            for c in commits[:3]:
+                msg = c.get("message", "").split("\n")[0]
+                if msg:
+                    commit_message = commit_message or msg
+                changed_files += c.get("added", []) + c.get("modified", []) + c.get("removed", [])
+            diff_parts.append(
+                f"Commit messages: {'; '.join(c.get('message','').split(chr(10))[0] for c in commits[:5])}"
+            )
+            diff_parts.append(f"Files affected: {', '.join(changed_files[:10])}")
+
+        elif event_type == "pull_request":
+            pr = payload.get("pull_request", {})
+            commit_message = pr.get("title", "")
+            body = (pr.get("body") or "")[:500]
+            if body:
+                diff_parts.append(f"PR Description: {body}")
+            branch = pr.get("head", {}).get("ref", "")
+            if branch:
+                diff_parts.append(f"Branch: {branch}")
+            diff_parts.append(
+                f"Changed files: {pr.get('changed_files', 0)}, "
+                f"+{pr.get('additions', 0)}/-{pr.get('deletions', 0)} lines"
+            )
+
+        diff_text = "\n".join(diff_parts)
+        changed_files = list(set(changed_files))[:20]
+
+        await analyze_and_store_patch(
+            db_session=db,
+            github_event_id=event_id,
+            diff_text=diff_text,
+            commit_message=commit_message,
+            repo_name=repo_name,
+            event_type=event_type,
+            changed_files=changed_files,
+        )
     except Exception as exc:
-        logger.error("AI background task failed for event %s: %s", event_id, exc)
+        logger.error("Code risk analysis background task failed for event %s: %s", event_id, exc)
     finally:
         db.close()
 
@@ -192,6 +228,15 @@ async def ingest_github_webhook(
     # If no ticket key found, queue AI semantic matching as background task
     if not extracted_ticket_id:
         background_tasks.add_task(_run_ai_match_for_event, event.id)
+
+    # Always queue code risk analysis for push and pull_request events
+    if x_github_event in ("push", "pull_request"):
+        background_tasks.add_task(
+            _run_code_risk_analysis,
+            event.id,
+            x_github_event,
+            payload,
+        )
 
     logger.info(
         "GitHub event stored: id=%s type=%r ticket=%s linked=%s",
