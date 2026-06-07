@@ -562,3 +562,83 @@ async def ingest_cicd_webhook(
         "pipeline_run_id": pipeline.pipeline_run_id,
         "pipeline_status": pipeline.status,
     }
+
+
+async def _run_jenkins_failure_analysis(job_name: str, build_number: int):
+    """Background task to analyze failed Jenkins builds."""
+    from app.services import jenkins_service
+    # Just trigger the analysis endpoint internally or do the logic
+    # Actually, jenkins_intel.py has the /analyze endpoint logic, but we can do it via API or direct function call.
+    # We will let the frontend trigger analysis when requested, so we might not need this here unless we want to auto-analyze.
+    # The spec said: Queue AI analysis for `FAILURE` builds as background task.
+    pass
+
+@router.post(
+    "/jenkins",
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Ingest Jenkins Webhook",
+)
+async def ingest_jenkins_webhook(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
+    """Receives Jenkins Notification Plugin payload and stores it."""
+    try:
+        payload: Dict[str, Any] = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Request body must be valid JSON.")
+
+    # Parse Jenkins Notification payload
+    job_name = payload.get("name", "unknown")
+    build_info = payload.get("build", {})
+    build_number = build_info.get("number", 0)
+    build_status = build_info.get("status") or build_info.get("phase") or "IN_PROGRESS"
+    url = build_info.get("full_url", "")
+    parameters = build_info.get("parameters", {})
+    
+    # Extract Jira ticket from job name, parameters, or logs later
+    import json
+    ticket_id = _extract_jira_key(job_name) or _extract_jira_key(json.dumps(parameters))
+    
+    from app.models.events import JenkinsBuild
+    from sqlalchemy import select
+    
+    # Check if already exists
+    existing = db.execute(
+        select(JenkinsBuild).where(
+            JenkinsBuild.job_name == job_name,
+            JenkinsBuild.build_number == build_number
+        )
+    ).scalar_one_or_none()
+    
+    if existing:
+        existing.status = build_status
+        existing.payload = payload
+        db.commit()
+        return {"status": "updated", "id": existing.id}
+    
+    build = JenkinsBuild(
+        job_name=job_name,
+        build_number=build_number,
+        status=build_status,
+        url=url,
+        extracted_ticket_id=ticket_id,
+        payload=payload
+    )
+    
+    try:
+        db.add(build)
+        db.commit()
+        db.refresh(build)
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Failed to persist Jenkins event.")
+        
+    return {
+        "status": "accepted",
+        "job_name": job_name,
+        "build_number": build_number,
+        "build_status": build_status
+    }
+

@@ -11,9 +11,10 @@ interface HeaderProps {
   jiraConnected?: boolean;
   githubConnected?: boolean;
   slackConnected?: boolean;
+  jenkinsConnected?: boolean;
 }
 
-export function Header({ lastSync, onRefresh, disabled, jiraConnected, githubConnected, slackConnected }: HeaderProps) {
+export function Header({ lastSync, onRefresh, disabled, jiraConnected, githubConnected, slackConnected, jenkinsConnected }: HeaderProps) {
   const pathname = usePathname();
 
   return (
@@ -49,6 +50,16 @@ export function Header({ lastSync, onRefresh, disabled, jiraConnected, githubCon
         }`}>
           <span className={`w-1.5 h-1.5 rounded-full ${jiraConnected ? 'bg-blue-500' : 'bg-gray-300'}`} />
           Jira {jiraConnected ? 'Connected' : 'Not Configured'}
+        </div>
+
+        {/* Jenkins status */}
+        <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-medium ${
+          jenkinsConnected
+            ? 'bg-orange-50 border-orange-200 text-orange-700'
+            : 'bg-gray-50 border-gray-200 text-gray-400'
+        }`}>
+          <span className={`w-1.5 h-1.5 rounded-full ${jenkinsConnected ? 'bg-orange-500' : 'bg-gray-300'}`} />
+          Jenkins {jenkinsConnected ? 'Connected' : 'Not Configured'}
         </div>
 
         {/* Slack status — purple badge, only visible when token resolves */}

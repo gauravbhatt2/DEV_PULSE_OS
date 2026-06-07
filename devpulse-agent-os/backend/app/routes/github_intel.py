@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from app.config.database import get_db
 from app.config.settings import settings
 from app.models.events import GitHubEvent, LinkedActivity
-from app.services import ai_service, github_service
+from app.services import ai_service, github_service, jira_service
 from app.services.correlation_service import extract_jira_key
 
 logger = logging.getLogger(__name__)
@@ -227,6 +227,23 @@ async def get_repo_commits(
     token = await _get_token()
     commits = await github_service.get_commits(owner, repo, token, per_page=per_page)
 
+    # Fetch active Jira issues to try summary-based exact/substring matching
+    summary_to_ticket: Dict[str, str] = {}
+    if jira_service.is_jira_configured():
+        try:
+            active_tickets = await jira_service.get_issues()
+            for ticket in active_tickets:
+                key = ticket.get("key")
+                fields = ticket.get("fields", {})
+                summary = fields.get("summary")
+                if key and summary:
+                    # Normalize: lowercase, strip non-alphanumeric/spaces
+                    norm_summary = re.sub(r'[^a-z0-9\s]', '', summary.lower()).strip()
+                    if norm_summary:
+                        summary_to_ticket[norm_summary] = key
+        except Exception as exc:
+            logger.warning("Failed to fetch Jira issues for summary matching: %s", exc)
+
     # Build a lookup of jira tickets from DB events for this repo
     repo_full_name = f"{owner}/{repo}"
     db_events = (
@@ -234,17 +251,21 @@ async def get_repo_commits(
             select(GitHubEvent).where(
                 GitHubEvent.payload["repository"]["full_name"].astext == repo_full_name,
                 GitHubEvent.event_type == "push",
-                GitHubEvent.extracted_ticket_id.isnot(None),
             )
         )
         .scalars()
         .all()
     )
+    
+    sha_to_event: Dict[str, GitHubEvent] = {}
     sha_to_ticket: Dict[str, str] = {}
     for ev in db_events:
         for commit in ev.payload.get("commits", []):
-            if ev.extracted_ticket_id:
-                sha_to_ticket[commit.get("id", "")[:8]] = ev.extracted_ticket_id
+            commit_sha = commit.get("id")
+            if commit_sha:
+                sha_to_event[commit_sha] = ev
+                if ev.extracted_ticket_id:
+                    sha_to_ticket[commit_sha[:8]] = ev.extracted_ticket_id
 
     result = []
     for c in commits:
@@ -253,7 +274,96 @@ async def get_repo_commits(
         commit_data = c.get("commit", {})
         message = commit_data.get("message", "").split("\n")[0][:120]
         author = commit_data.get("author", {}).get("name", "") or c.get("author", {}).get("login", "")
-        jira_ticket = sha_to_ticket.get(short_sha) or _extract_jira_from_text(message)
+        
+        # 1. First check if we already have it in DB
+        jira_ticket = sha_to_ticket.get(short_sha)
+        
+        if not jira_ticket:
+            # 2. Check regex in commit message
+            jira_ticket = _extract_jira_from_text(message)
+            match_source = "regex"
+            
+            # 3. Check summary matching if regex failed
+            if not jira_ticket and summary_to_ticket:
+                norm_message = re.sub(r'[^a-z0-9\s]', '', message.lower()).strip()
+                # Try exact match or substring match
+                for s_summary, s_ticket in summary_to_ticket.items():
+                    if norm_message == s_summary or s_summary in norm_message or norm_message in s_summary:
+                        jira_ticket = s_ticket
+                        match_source = "ai"
+                        break
+            
+            # 4. If we found a match (regex or summary), let's heal the DB by saving/updating it!
+            if jira_ticket:
+                existing_event = sha_to_event.get(sha)
+                try:
+                    if existing_event:
+                        # Update existing event
+                        existing_event.extracted_ticket_id = jira_ticket
+                        db.add(existing_event)
+                        db.commit()
+                        
+                        # Create the LinkedActivity if not already exists
+                        existing_link = (
+                            db.execute(
+                                select(LinkedActivity).where(
+                                    LinkedActivity.github_event_id == existing_event.id,
+                                    LinkedActivity.jira_ticket_id == jira_ticket,
+                                )
+                            )
+                            .scalar_one_or_none()
+                        )
+                        if not existing_link:
+                            linked = LinkedActivity(
+                                github_event_id=existing_event.id,
+                                jira_ticket_id=jira_ticket,
+                                description=f"Auto-healed match for commit: {message}",
+                                match_type=match_source
+                            )
+                            db.add(linked)
+                            db.commit()
+                    else:
+                        # Save a new GitHubEvent
+                        payload = {
+                            "ref": "refs/heads/main",
+                            "commits": [
+                                {
+                                    "id": sha,
+                                    "message": message,
+                                    "author": {"name": author},
+                                    "modified": [],
+                                    "added": [],
+                                    "removed": []
+                                }
+                            ],
+                            "repository": {"full_name": repo_full_name}
+                        }
+                        
+                        event = GitHubEvent(
+                            event_type="push",
+                            payload=payload,
+                            extracted_ticket_id=jira_ticket
+                        )
+                        db.add(event)
+                        db.commit()
+                        db.refresh(event)
+                        
+                        # Create the LinkedActivity
+                        linked = LinkedActivity(
+                            github_event_id=event.id,
+                            jira_ticket_id=jira_ticket,
+                            description=f"Auto-healed match for commit: {message}",
+                            match_type=match_source
+                        )
+                        db.add(linked)
+                        db.commit()
+                    
+                    # Update our map
+                    sha_to_ticket[short_sha] = jira_ticket
+                    logger.info("Self-healing: created correlation for commit '%s' to '%s'", sha, jira_ticket)
+                except Exception as exc:
+                    db.rollback()
+                    logger.error("Self-healing correlation failed: %s", exc)
 
         result.append({
             "sha": sha,

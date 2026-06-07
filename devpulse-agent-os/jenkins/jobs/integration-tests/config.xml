@@ -1,0 +1,41 @@
+<?xml version='1.1' encoding='UTF-8'?>
+<project>
+  <description>Integration tests suite - auto-configured by DevPulse</description>
+  <keepDependencies>false</keepDependencies>
+  <properties/>
+  <scm class="hudson.scm.NullSCM"/>
+  <canRoam>true</canRoam>
+  <disabled>false</disabled>
+  <blockBuildWhenDownstreamBuilding>false</blockBuildWhenDownstreamBuilding>
+  <blockBuildWhenUpstreamBuilding>false</blockBuildWhenUpstreamBuilding>
+  <triggers/>
+  <concurrentBuild>false</concurrentBuild>
+  <builders>
+    <hudson.tasks.Shell>
+      <command>
+echo "=========================================="
+echo "  DevPulse Integration Tests"
+echo "=========================================="
+echo ""
+echo "[INFO] Running integration test suite..."
+echo "Jira: SCRUM-4 — Sprint integration validation"
+sleep 4
+
+if [ $((BUILD_NUMBER % 3)) -eq 0 ]; then
+  echo "[ERROR] ✗ TestUserAuth — Expected 200, got 401"
+  echo "[ERROR] ✗ TestPaymentFlow — Connection timeout to payment-service:3001"
+  echo "[FATAL] 2 of 23 tests FAILED"
+  exit 1
+else
+  echo "[PASS] All 23 integration tests passed"
+  exit 0
+fi
+      </command>
+      <configuredLocalRules/>
+    </hudson.tasks.Shell>
+  </builders>
+  <publishers/>
+  <buildWrappers>
+    <hudson.plugins.timestamper.TimestamperBuildWrapper plugin="timestamper@1.27"/>
+  </buildWrappers>
+</project>

@@ -151,3 +151,24 @@ class AgentAuditLog(Base):
 
     def __repr__(self):
         return f"<AgentAuditLog id={self.id} agent={self.agent_name!r} status={self.status!r}>"
+
+
+class JenkinsBuild(Base):
+    """Records Jenkins build executions with detailed metadata."""
+    __tablename__ = "jenkins_builds"
+
+    id = Column(Integer, primary_key=True, index=True)
+    job_name = Column(String(300), nullable=False, index=True)
+    build_number = Column(Integer, nullable=False)
+    status = Column(String(50), nullable=False, index=True)  # SUCCESS, FAILURE, UNSTABLE, ABORTED
+    duration_ms = Column(Integer, nullable=True)
+    url = Column(String(500), nullable=True)
+    commit_sha = Column(String(64), nullable=True)
+    extracted_ticket_id = Column(String(50), nullable=True, index=True)
+    triggered_by = Column(String(200), nullable=True)
+    console_output = Column(Text, nullable=True)  # Truncated console log
+    payload = Column(JSONB, nullable=True, default={})
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    def __repr__(self):
+        return f"<JenkinsBuild id={self.id} job={self.job_name!r} #{self.build_number} status={self.status!r}>"

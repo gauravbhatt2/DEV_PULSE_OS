@@ -15,7 +15,7 @@ interface RiskAnalysis {
 
 interface TimelineEvent {
   id: string;
-  source: 'github' | 'jira' | 'slack';
+  source: 'github' | 'jira' | 'slack' | 'jenkins';
   event_type: string;
   timestamp: string | null;
   ticket_id: string | null;
@@ -31,7 +31,7 @@ interface TimelineEvent {
 interface TimelineResponse {
   ticket_filter: string | null;
   total_events: number;
-  source_counts: { github: number; jira: number; slack: number };
+  source_counts: { github: number; jira: number; slack: number; jenkins: number };
   events: TimelineEvent[];
   generated_at: string;
 }
@@ -100,6 +100,13 @@ function SourceIcon({ source }: { source: string }) {
       </div>
     );
   }
+  if (source === 'jenkins') {
+    return (
+      <svg className="w-3.5 h-3.5 text-orange-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
+      </svg>
+    );
+  }
   // Slack
   return (
     <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none">
@@ -138,6 +145,13 @@ function SourceBadge({ source, eventType }: { source: string; eventType: string 
     return (
       <span className="text-[9px] font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider bg-blue-50 text-blue-600 border-blue-200">
         Jira
+      </span>
+    );
+  }
+  if (source === 'jenkins') {
+    return (
+      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider bg-orange-50 text-orange-600 border-orange-200">
+        Jenkins
       </span>
     );
   }
@@ -233,6 +247,8 @@ function EventCard({ event, compact }: { event: TimelineEvent; compact?: boolean
             ? 'border-gray-300 bg-white group-hover:border-gray-400'
             : event.source === 'jira'
             ? 'border-blue-300 bg-blue-50 group-hover:border-blue-500'
+            : event.source === 'jenkins'
+            ? 'border-orange-300 bg-orange-50 group-hover:border-orange-500'
             : 'border-fuchsia-300 bg-fuchsia-50 group-hover:border-fuchsia-500'
         } transition-colors`}>
           <SourceIcon source={event.source} />
@@ -325,6 +341,29 @@ function EventCard({ event, compact }: { event: TimelineEvent; compact?: boolean
             </div>
           )}
 
+          {event.source === 'jenkins' && (
+            <div className="flex items-center gap-2 mt-1.5">
+              <span className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${
+                event.metadata.status === 'SUCCESS' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
+                event.metadata.status === 'FAILURE' ? 'bg-red-50 text-red-600 border-red-200' :
+                event.metadata.status === 'UNSTABLE' ? 'bg-amber-50 text-amber-600 border-amber-200' :
+                'bg-blue-50 text-blue-600 border-blue-200'
+              }`}>
+                {event.metadata.status as string}
+              </span>
+              {typeof event.metadata.url === 'string' && (
+                <a
+                  href={event.metadata.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[10px] text-blue-500 hover:underline ml-auto"
+                >
+                  View Build ↗
+                </a>
+              )}
+            </div>
+          )}
+
           {event.ai_analysis && !compact && (
             <RiskPanel analysis={event.ai_analysis} />
           )}
@@ -380,7 +419,7 @@ export function UnifiedTimeline({ ticketId, compact = false, onClose }: UnifiedT
   const [data, setData] = useState<TimelineResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [sourceFilter, setSourceFilter] = useState<'all' | 'github' | 'jira' | 'slack'>('all');
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'github' | 'jira' | 'slack' | 'jenkins'>('all');
 
   const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -520,6 +559,13 @@ export function UnifiedTimeline({ ticketId, compact = false, onClose }: UnifiedT
           count={data.source_counts.slack}
           onClick={() => setSourceFilter('slack')}
           color="bg-fuchsia-50 border-fuchsia-400 text-fuchsia-700"
+        />
+        <SourceFilterButton
+          label="Jenkins"
+          active={sourceFilter === 'jenkins'}
+          count={data.source_counts.jenkins || 0}
+          onClick={() => setSourceFilter('jenkins')}
+          color="bg-orange-50 border-orange-400 text-orange-700"
         />
         <span className="ml-auto text-[10px] text-gray-300 self-center">
           {filteredEvents.length} event{filteredEvents.length !== 1 ? 's' : ''}

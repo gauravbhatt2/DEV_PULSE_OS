@@ -22,6 +22,7 @@ from app.models.events import (
     JiraEvent,
     LinkedActivity,
     SlackThread,
+    JenkinsBuild,
 )
 
 logger = logging.getLogger(__name__)
@@ -267,11 +268,63 @@ def get_unified_timeline(
                 "ai_analysis": None,
             })
 
+        # ── 4. Jenkins Builds ───────────────────────────────────────────────────
+        jenkins_query = select(JenkinsBuild).order_by(JenkinsBuild.created_at.desc()).limit(limit)
+        
+        if ticket_id:
+            jenkins_query = jenkins_query.where(JenkinsBuild.extracted_ticket_id == ticket_id.upper())
+            
+        jenkins_events = db.execute(jenkins_query).scalars().all()
+        
+        for ev in jenkins_events:
+            ai_analysis = None
+            risk_level = None
+            risk_summary = None
+            
+            # Extract AI analysis from payload if available
+            if ev.payload and isinstance(ev.payload, dict):
+                ai_analysis = ev.payload.get("ai_analysis")
+                if ai_analysis and isinstance(ai_analysis, dict):
+                    # We map Jenkins AI analysis to the unified format
+                    risk_level = ai_analysis.get("risk_level")
+                    risk_summary = ai_analysis.get("summary")
+                    # Reformat to match UnifiedTimeline's expected RiskAnalysis structure
+                    ai_analysis = {
+                        "change_summary": ai_analysis.get("summary", ""),
+                        "technical_breakdown": ai_analysis.get("root_cause", ""),
+                        "risk_level": risk_level,
+                        "risk_justification": ai_analysis.get("fix_suggestion", ""),
+                        "impact_scope": [ai_analysis.get("affected_area", "")] if ai_analysis.get("affected_area") else [],
+                        "_fallback": ai_analysis.get("_fallback", False)
+                    }
+                    
+            timeline.append({
+                "id": f"jenkins_{ev.id}",
+                "source": "jenkins",
+                "event_type": "build",
+                "timestamp": _format_iso(ev.created_at),
+                "ticket_id": ev.extracted_ticket_id,
+                "title": f"Jenkins: {ev.job_name} #{ev.build_number}",
+                "description": f"Status: {ev.status} • Duration: {ev.duration_ms}ms",
+                "metadata": {
+                    "job_name": ev.job_name,
+                    "build_number": ev.build_number,
+                    "status": ev.status,
+                    "duration_ms": ev.duration_ms,
+                    "url": ev.url,
+                    "triggered_by": ev.triggered_by
+                },
+                "risk_level": risk_level,
+                "risk_summary": risk_summary,
+                "risk_color": _risk_badge_color(risk_level) if risk_level else None,
+                "ai_analysis": ai_analysis,
+            })
+
     except Exception as exc:
         logger.error("GET /api/v1/dashboard/timeline failed: %s", exc)
         raise HTTPException(status_code=500, detail=f"Failed to build timeline: {exc}")
 
-    # ── 4. Sort all events by timestamp descending ───────────────────────────
+    # ── 5. Sort all events by timestamp descending ───────────────────────────
     def sort_key(item: Dict) -> datetime:
         ts = item.get("timestamp")
         if not ts:
@@ -284,8 +337,8 @@ def get_unified_timeline(
     timeline.sort(key=sort_key, reverse=True)
     timeline = timeline[:limit]
 
-    # ── 5. Build source counts ───────────────────────────────────────────────
-    source_counts = {"github": 0, "jira": 0, "slack": 0}
+    # ── 6. Build source counts ───────────────────────────────────────────────
+    source_counts = {"github": 0, "jira": 0, "slack": 0, "jenkins": 0}
     for item in timeline:
         src = item.get("source", "")
         if src in source_counts:

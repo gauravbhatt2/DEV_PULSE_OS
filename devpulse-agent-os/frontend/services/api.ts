@@ -129,6 +129,52 @@ export async function analyzeCommit(owner: string, repo: string, sha: string): P
   });
 }
 
+// ─────────────────────────────────────────────
+// Jenkins Intelligence
+// ─────────────────────────────────────────────
+
+export async function fetchJenkinsStatus() {
+  const res = await fetch(`${API_BASE}/api/v1/jenkins/status`, { cache: 'no-store' });
+  if (!res.ok) throw new Error('Failed to fetch Jenkins status');
+  return res.json();
+}
+
+export async function fetchJenkinsJobs() {
+  const res = await fetch(`${API_BASE}/api/v1/jenkins/jobs`, { cache: 'no-store' });
+  if (!res.ok) throw new Error('Failed to fetch Jenkins jobs');
+  return res.json();
+}
+
+export async function fetchJenkinsBuilds(jobName: string) {
+  const res = await fetch(`${API_BASE}/api/v1/jenkins/jobs/${jobName}/builds`, { cache: 'no-store' });
+  if (!res.ok) throw new Error('Failed to fetch Jenkins builds');
+  return res.json();
+}
+
+export async function fetchJenkinsBuildDetail(jobName: string, buildNumber: number) {
+  const res = await fetch(`${API_BASE}/api/v1/jenkins/jobs/${jobName}/builds/${buildNumber}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error('Failed to fetch Jenkins build detail');
+  return res.json();
+}
+
+export async function analyzeJenkinsBuild(jobName: string, buildNumber: number) {
+  const res = await fetch(`${API_BASE}/api/v1/jenkins/jobs/${jobName}/builds/${buildNumber}/analyze`, { 
+    method: 'POST',
+    cache: 'no-store' 
+  });
+  if (!res.ok) throw new Error('Failed to analyze Jenkins build');
+  return res.json();
+}
+
+export async function syncJenkinsBuilds() {
+  const res = await fetch(`${API_BASE}/api/v1/jenkins/sync`, { 
+    method: 'POST',
+    cache: 'no-store' 
+  });
+  if (!res.ok) throw new Error('Failed to sync Jenkins builds');
+  return res.json();
+}
+
 // ─── Slack Intelligence ──────────────────────────────────────────────────────
 
 /**

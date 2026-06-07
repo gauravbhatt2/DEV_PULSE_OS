@@ -39,6 +39,7 @@ from app.routes.context import router as context_router
 from app.routes.slack_intel import router as slack_intel_router
 from app.routes.dashboard import router as dashboard_timeline_router
 from app.routes.auth import router as auth_router
+from app.routes.jenkins_intel import router as jenkins_intel_router
 
 logging.basicConfig(
     level=logging.DEBUG if settings.debug else logging.INFO,
@@ -108,6 +109,9 @@ app.include_router(slack_intel_router)
 
 # Unified Dashboard Timeline — GitHub + Jira + Slack chronological feed
 app.include_router(dashboard_timeline_router)
+
+# Jenkins Intelligence Dashboard
+app.include_router(jenkins_intel_router)
 
 
 @app.get("/", tags=["Root"], include_in_schema=False)

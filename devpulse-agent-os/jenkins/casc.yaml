@@ -1,0 +1,17 @@
+jenkins:
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "admin"
+          password: "admin"
+
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: true
+
+  systemMessage: "DevPulse Agent OS — Jenkins CI/CD Integration (auto-configured)"
+
+unclassified:
+  location:
+    url: "http://localhost:9090/"

@@ -88,6 +88,11 @@ export interface IntegrationStatus {
     workspace: string | null;
     bot_user: string | null;
   };
+  jenkins?: {
+    configured: boolean;
+    status: string;
+    jobs_count?: number;
+  };
   checked_at: string;
 }
 
@@ -284,4 +289,44 @@ export interface SlackCorrelation {
   slack_ts: string;
   /** Repository where the commit/PR lives */
   repository?: string;
+}
+
+// ─────────────────────────────────────────────
+// Jenkins Intelligence Types
+// ─────────────────────────────────────────────
+
+export interface JenkinsJob {
+  name: string;
+  url: string;
+  color: string;
+  status: string;
+  last_build_number: number | null;
+  last_build_result: string | null;
+  last_build_duration_ms: number | null;
+  last_build_timestamp: string | null;
+}
+
+export interface JenkinsBuildInfo {
+  number: number;
+  result: string;
+  duration_ms: number;
+  timestamp: string;
+  url: string;
+  jira_ticket: string | null;
+  triggered_by: string | null;
+  console_preview: string | null;
+}
+
+export interface JenkinsBuildAnalysis {
+  build_number: number;
+  job_name: string;
+  result: string;
+  analysis: {
+    summary: string;
+    root_cause: string;
+    fix_suggestion: string;
+    risk_level: 'low' | 'medium' | 'high';
+    affected_area: string;
+  };
+  analyzed_at: string;
 }

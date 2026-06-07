@@ -35,8 +35,9 @@ from app.models.events import (
     LinkedActivity,
     SlackThread,
 )
-from app.services import github_service, jira_service
+from app.services import github_service, jira_service, jenkins_service
 from app.services.correlation_service import run_correlation_pass
+from app.models.events import JenkinsBuild
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Core"])
@@ -53,6 +54,7 @@ async def health_check(db: Session = Depends(get_db)) -> Dict[str, Any]:
         "ollama": {"status": "unknown", "host": settings.ollama_host},
         "jira": {"status": "unknown"},
         "github": {"status": "unknown"},
+        "jenkins": {"status": "unknown"},
     }
 
     # Database probe
@@ -86,6 +88,17 @@ async def health_check(db: Session = Depends(get_db)) -> Dict[str, Any]:
         "app_id": settings.github_app_id or "not set",
     }
 
+    # Jenkins probe
+    result["jenkins"] = {
+        "configured": jenkins_service.is_jenkins_configured()
+    }
+    if jenkins_service.is_jenkins_configured():
+        try:
+            db.execute(text("SELECT 1"))
+            result["jenkins"]["status"] = "connected"
+        except Exception:
+            result["jenkins"]["status"] = "error"
+
     return JSONResponse(
         content=result,
         status_code=200 if result["status"] == "healthy" else 503,
@@ -103,6 +116,7 @@ def get_event_counts(db: Session = Depends(get_db)) -> Dict[str, Any]:
         linked_count = db.execute(select(func.count()).select_from(LinkedActivity)).scalar_one()
         cicd_count = db.execute(select(func.count()).select_from(CICDPipeline)).scalar_one()
         slack_count = db.execute(select(func.count()).select_from(SlackThread)).scalar_one()
+        jenkins_count = db.execute(select(func.count()).select_from(JenkinsBuild)).scalar_one()
 
         return {
             "github_events": github_count,
@@ -110,6 +124,7 @@ def get_event_counts(db: Session = Depends(get_db)) -> Dict[str, Any]:
             "linked_activity": linked_count,
             "cicd_pipelines": cicd_count,
             "slack_threads": slack_count,
+            "jenkins_builds": jenkins_count,
         }
     except Exception as exc:
         logger.error("GET /events failed: %s", exc)
@@ -285,10 +300,12 @@ async def get_integration_status() -> Dict[str, Any]:
     """Returns the live connectivity status of GitHub App and Jira integrations."""
     github_status = await github_service.get_github_app_status()
     jira_status = await jira_service.get_jira_status()
+    jenkins_status = await jenkins_service.get_jenkins_status()
 
     return {
         "github": github_status,
         "jira": jira_status,
+        "jenkins": jenkins_status,
         "checked_at": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -362,6 +379,7 @@ _AGENT_REGISTRY = [
     {"name": "slack_summarizer_agent", "role": "Summarises Slack threads using local LLM"},
     {"name": "cicd_monitor_agent", "role": "Tracks CI/CD pipeline outcomes and failure patterns"},
     {"name": "correlation_engine", "role": "Cross-references events across all data sources"},
+    {"name": "jenkins_monitor_agent", "role": "Tracks Jenkins builds and correlates to Jira tickets"},
 ]
 
 

@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     groq_api_key: str = ""
     groq_model: str = "llama3-8b-8192"
 
+    # Jenkins Integration
+    jenkins_url: str = ""
+    jenkins_username: str = "admin"
+    jenkins_api_token: str = ""
+
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"

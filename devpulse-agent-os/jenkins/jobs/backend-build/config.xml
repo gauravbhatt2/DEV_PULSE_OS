@@ -1,0 +1,42 @@
+<?xml version='1.1' encoding='UTF-8'?>
+<project>
+  <description>Backend build pipeline - auto-configured by DevPulse</description>
+  <keepDependencies>false</keepDependencies>
+  <properties/>
+  <scm class="hudson.scm.NullSCM"/>
+  <canRoam>true</canRoam>
+  <disabled>false</disabled>
+  <blockBuildWhenDownstreamBuilding>false</blockBuildWhenDownstreamBuilding>
+  <blockBuildWhenUpstreamBuilding>false</blockBuildWhenUpstreamBuilding>
+  <triggers/>
+  <concurrentBuild>false</concurrentBuild>
+  <builders>
+    <hudson.tasks.Shell>
+      <command>
+echo "=========================================="
+echo "  DevPulse Backend Build Pipeline"
+echo "=========================================="
+echo ""
+echo "[INFO] Checking out code for DEV-101..."
+echo "[INFO] Installing dependencies..."
+sleep 2
+echo "[INFO] Running linter... OK"
+echo "[INFO] Compiling TypeScript... OK"
+echo "[INFO] Running unit tests (47 tests)..."
+sleep 3
+echo "[PASS] All 47 tests passed"
+echo "[INFO] Building Docker image..."
+sleep 2
+echo "[INFO] Build complete! Image: devpulse/backend:${BUILD_NUMBER}"
+echo ""
+echo "Jira: DEV-101 — Auth middleware implementation"
+echo "Commit: abc123f"
+      </command>
+      <configuredLocalRules/>
+    </hudson.tasks.Shell>
+  </builders>
+  <publishers/>
+  <buildWrappers>
+    <hudson.plugins.timestamper.TimestamperBuildWrapper plugin="timestamper@1.27"/>
+  </buildWrappers>
+</project>

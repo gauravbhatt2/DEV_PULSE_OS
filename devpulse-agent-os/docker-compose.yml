@@ -1,5 +1,3 @@
-version: "3.9"
-
 # ==============================================================================
 # DevPulse Agent OS — Docker Compose
 # Services: backend (FastAPI) · frontend (Next.js) · postgres
@@ -79,8 +77,33 @@ services:
     networks:
       - devpulse_net
 
+  # ────────────────────────────────────────────────────────────────────────────
+  # Jenkins CI/CD (auto-configured, zero setup)
+  # ────────────────────────────────────────────────────────────────────────────
+  jenkins:
+    build: ./jenkins
+    container_name: devpulse_jenkins
+    restart: unless-stopped
+    ports:
+      - "9090:8080"
+      - "50000:50000"
+    environment:
+      JAVA_OPTS: "-Djenkins.install.runSetupWizard=false -Dhudson.security.csrf.GlobalCrumbIssuerConfiguration.DISABLE_CSRF_PROTECTION=true"
+      CASC_JENKINS_CONFIG: "/var/jenkins_home/casc.yaml"
+    volumes:
+      - jenkins_data:/var/jenkins_home
+    networks:
+      - devpulse_net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/login"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
 volumes:
   postgres_data:
+  jenkins_data:
 
 networks:
   devpulse_net:

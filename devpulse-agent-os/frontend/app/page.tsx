@@ -142,6 +142,7 @@ export default function Dashboard() {
           jiraConnected={jiraConnected}
           githubConnected={githubConnected}
           slackConnected={slackConnected}
+          jenkinsConnected={integrationStatus?.jenkins?.configured}
         />
 
         {/* ── EMPTY STATE ─────────────────────────────────────────────── */}
